@@ -27,7 +27,15 @@ struct Add
 end
 
 function(a::Add)(mx, x)
-  mx + x[(1+a.offset):end, :, :]
+  mx .+ x[(1+a.offset):end, :, :]
+end
+
+struct Average
+  offset
+end
+
+function(a::Average)(mx, x)
+  (mx .+ x[(1+a.offset):end, :, :]) ./ 2
 end
 
 struct Concatenate
@@ -39,15 +47,23 @@ function(c::Concatenate)(mx, x)
 end
 
 function AdditiveSkipConnection(layer)
-  @assert num_inputs(layer) == num_outputs(layer)
+  # @assert num_inputs(layer) == num_outputs(layer)
   Flux.SkipConnection(
     layer, 
     Add(offset(layer))
   )
 end
 
+function AveragingSkipConnection(layer)
+  # @assert num_inputs(layer) == num_outputs(layer)
+  Flux.SkipConnection(
+    layer, 
+    Average(offset(layer))
+  )
+end
+
 function ConcatenativeSkipConnection(layer)
-  @assert num_inputs(layer) == num_outputs(layer)
+  # @assert num_inputs(layer) == num_outputs(layer)
   Flux.SkipConnection(
     layer,
     Concatenate(offset(layer))
@@ -68,6 +84,47 @@ function DilationBlock(dilation, channels, channels_per_group, kernel_size, acti
     Flux.Conv((1,), channels=>channels, activation),
   ) 
 end
+
+mutable struct Cache{T}
+  m::T
+  out
+end
+
+# A type that holds on to its output
+
+function Cache(m)
+  Cache(m, nothing)
+end
+
+function(c::Cache)(x)
+  c.out = c.m(x)
+  c.out
+end 
+
+num_inputs(c::Cache) = num_inputs(c.m)
+
+num_outputs(c::Cache) = num_outputs(c.m)
+
+offset(c::Cache) = offset(c.m)
+
+# A type that circularly shifts the channel dimension
+
+struct CircShift{S,T}
+  m::S
+  shift::T
+end
+
+function(c::CircShift)(x)
+  circshift(c.m(x), (0, c.shift, 0))
+end
+
+num_inputs(c::CircShift) = num_inputs(c.m)
+
+num_outputs(c::CircShift) = num_outputs(c.m)
+
+offset(c::CircShift) = offset(c.m)
+
+# Models
 
 struct Wright2020
   dilated_layers
@@ -96,30 +153,123 @@ end
 function(m::Wright2020)(x)
   depth = length(m.dilated_layers)
   k = size(x,1)-2^depth
-  outs = similar(x,k+1,0,size(x,3))
+  # outs = similar(x,k+1,0,size(x,3))
+  outs =[]
   for n in 1:depth
     out = m.dilated_layers[n](x)
     l = size(out,1)
-    outs = cat(outs, out[(l-k):end,:,:], dims=2)
+    # outs = cat(outs, out[(l-k):end,:,:], dims=2)
+    outs = [outs..., out[(l-k):end,:,:]]
     if n < depth
       x = m.linear_layers[n](out)
     else
       x = out
     end
   end 
-  m.linear_mixer(outs)
+  m.linear_mixer(cat(outs..., dims=2))
 end
+
+struct Wright2020Grouped{D, L1, L2}
+  dilated_layers::D
+  linear_layers::L1
+  linear_mixer::L2
+end
+
+function Wright2020Grouped(num_dilations, width, kernel_size, activation)
+  dilated_layers = [ 
+    AdditiveSkipConnection(
+      Flux.Conv((kernel_size,), (if k == 0; 1; else; width; end)=>width, activation, dilation=2^k)
+    ) 
+    for k in 0:(num_dilations-1) 
+  ]
+  linear_layers = [ Flux.Conv((1,), width=>width, groups=width) for k in 1:(num_dilations-1) ]
+  linear_mixer = Flux.Chain(
+    Flux.Conv((1,), num_dilations*width=>num_dilations, activation, groups=num_dilations),
+    Flux.Conv((1,), num_dilations=>1)
+  )
+  Wright2020Grouped(dilated_layers, linear_layers, linear_mixer)
+end
+
+function(m::Wright2020Grouped)(x)
+  depth = length(m.dilated_layers)
+  k = size(x,1)-2^depth
+  # outs = similar(x,k+1,0,size(x,3))
+  outs = []
+  for n in 1:depth
+    out = m.dilated_layers[n](x)
+    l = size(out,1)
+    # outs = cat(outs, out[(l-k):end,:,:], dims=2)
+    outs = [outs..., out[(l-k):end,:,:]]
+    if n < depth
+      x = m.linear_layers[n](out)
+    else
+      x = out
+    end
+  end 
+  m.linear_mixer(cat(outs..., dims=2))
+end
+
+Flux.@layer Wright2020Grouped
 
 function offset(m::Wright2020); 2^length(m.dilated_layers) - 1; end
 
-function Schmidt2025Basic(num_dilations, channels, kernel_size, activation)
+function offset(m::Wright2020Grouped); 2^length(m.dilated_layers) - 1; end
+
+function Schmidt2025Basic(num_dilations, num_blocks, channels, kernel_size, activation)
   inout_stages = Int(log2(channels))
 
   Flux.Chain(
     Flux.Conv((1,), 1=> channels),
     [
       Flux.Conv((kernel_size,), channels=>channels, activation, dilation = 2^n)
-      for n in 1:num_dilations
+      for n in repeat(0:(num_dilations-1), num_blocks)
+    ]...,
+    [ Flux.Conv((kernel_size,), 2^(n+1)=>2^n, activation) for n in (inout_stages-1):-1:0 ]...,
+    Flux.Conv((1,), 1=>1),
+  )
+end
+
+function Schmidt2025BasicResidual(num_dilations, num_blocks, num_convs, channels, group_channels, kernel_size, activation)
+  inout_stages = Int(log2(channels))
+
+  Flux.Chain(
+    Flux.Conv((1,), 1=> channels),
+    [
+      # AdditiveSkipConnection(
+      AveragingSkipConnection(
+        Flux.Chain(
+          [ 
+            Flux.Conv((kernel_size,), channels=>channels, activation, groups = div(channels, group_channels), dilation = 2^n)
+            for m in 1:num_convs
+          ]
+        )
+      )
+      for n in repeat(0:(num_dilations-1), num_blocks)
+    ]...,
+    [ Flux.Conv((kernel_size,), 2^(n+1)=>2^n, activation) for n in (inout_stages-1):-1:0 ]...,
+    Flux.Conv((1,), 1=>1),
+  )
+end
+
+function Schmidt2025BasicResidualCircShift(num_dilations, num_blocks, num_convs, channels, group_channels, shift, kernel_size, activation)
+  inout_stages = Int(log2(channels))
+
+  Flux.Chain(
+    Flux.Conv((1,), 1=> channels),
+    [
+      # AdditiveSkipConnection(
+      AveragingSkipConnection(
+        Flux.Chain(
+          [ 
+            CircShift(
+              Flux.Conv((kernel_size,), channels=>channels, activation, groups = div(channels, group_channels), dilation = 2^n),
+              shift
+            )
+            for m in 1:num_convs
+          ]
+        )
+      )
+      for n in repeat(0:(num_dilations-1), num_blocks)
     ]...,
     [ Flux.Conv((kernel_size,), 2^(n+1)=>2^n, activation) for n in (inout_stages-1):-1:0 ]...,
     Flux.Conv((1,), 1=>1),
@@ -136,10 +286,10 @@ function Schmidt2025BasicNConv(num_dilations, num_convs, channels, kernel_size, 
         Flux.Conv((kernel_size,), channels=>channels, activation, dilation = 2^d),
         Flux.Chain([ 
           Flux.Conv((kernel_size,), channels=>channels, activation) 
-          for c in 1:num_convs 
+          for c in 1:num_convs
         ]...)
       )
-      for d in 1:num_dilations
+      for d in 0:(num_dilations-1)
     ]...,
     [ Flux.Conv((kernel_size,), 2^(n+1)=>2^n, activation) for n in (inout_stages-1):-1:0 ]...,
     Flux.Conv((1,), 1=>1),
@@ -153,20 +303,42 @@ function Schmidt2025ResidualNConv(num_dilations, num_convs, channels, kernel_siz
     Flux.Conv((1,), 1=> channels),
     [
       AdditiveSkipConnection(
-      Flux.Chain(
-        Flux.Conv((kernel_size,), channels=>channels, activation, dilation = 2^d),
-        Flux.Chain([ 
-          Flux.Conv((kernel_size,), channels=>channels, activation) 
-          for c in 1:num_convs 
-        ]...)
+        Flux.Chain(
+          [ 
+            Flux.Conv((kernel_size,), channels=>channels, activation, dilation=2^d) 
+            for c in 0:(num_convs-1)
+          ]...
+        )
       )
-      )
-      for d in 1:num_dilations
+      for d in 0:(num_dilations-1)
     ]...,
     [ Flux.Conv((kernel_size,), 2^(n+1)=>2^n, activation) for n in (inout_stages-1):-1:0 ]...,
     Flux.Conv((1,), 1=>1),
   )
 end
+
+function Schmidt2025GroupedResidualNConv(num_dilations, num_convs, channels, group_channels, kernel_size, activation)
+  inout_stages = Int(log2(channels))
+
+  Flux.Chain(
+    Flux.Conv((1,), 1=> channels),
+    [
+      AdditiveSkipConnection(
+        Flux.Chain(
+          Flux.Conv((kernel_size,), channels=>channels, activation, groups=div(channels, group_channels), dilation = 2^d),
+          [ 
+            Flux.Conv((kernel_size,), channels=>channels, activation, dilation=2^d) 
+            for c in 1:num_convs
+          ]...
+        )
+      )
+      for d in 0:(num_dilations-1)
+    ]...,
+    [ Flux.Conv((kernel_size,), 2^(n+1)=>2^n, activation) for n in (inout_stages-1):-1:0 ]...,
+    Flux.Conv((1,), 1=>1),
+  )
+end
+
 function Schmidt2025(num_dilations, num_convs, channels, channels_per_group, kernel_size, activation)
   inout_stages = Int(log2(channels))
 
@@ -186,7 +358,7 @@ function Schmidt2025(num_dilations, num_convs, channels, channels_per_group, ker
           ]...
         )
       )
-      for n in 1:num_dilations
+      for n in 0:(num_dilations-1)
     ]...,
     [ Flux.Conv((kernel_size,), 2^(n+1)=>2^n, activation) for n in (inout_stages-1):-1:0 ]...,
     Flux.Conv((1,), 1=>1),
