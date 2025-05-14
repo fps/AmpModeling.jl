@@ -22,6 +22,8 @@ num_inputs(l::Flux.Chain) = num_inputs(l[1])
 
 num_outputs(l::Flux.Chain) = num_outputs(l[end])
 
+offset(x) = 0
+
 offset(c::Flux.Conv) = (size(c.weight, 1) - 1) * c.dilation[1]
 
 offset(c::Flux.Chain) = sum(offset,c)
@@ -128,7 +130,6 @@ function(c::Cache)(x)
 end 
 
 Flux.@layer Cache trainable=(m,)
-# Flux.@functor Cache (m,)
 
 num_inputs(c::Cache) = num_inputs(c.m)
 
@@ -138,37 +139,25 @@ offset(c::Cache) = offset(c.m)
 
 # Another attempt at caching ;)
 
-# abstract type Caching end
-
 struct Cached{T} # <: Caching
   m::T
 end
 
 Flux.@layer Cached
 
-struct Uncached{T} # <: Caching
+struct Uncached{T}
   m::T
 end
 
 Flux.@layer Uncached
 
-#Flux.@layer Caching
-
-#  function(c::Cached)(x)
-#    @info "cached $x"
-#    y = c.m(first(x))
-#    (y, (y, Base.tail(x)))
-#  end
-
 function(c::Uncached)(x) 
-  # @info "uncached"
   (c.m(first(x)), map(x->offset_view(x, offset(c.m)), Base.tail(x))...)
 end
 
 offset_view(x, offset) = view(x, (1+offset):size(x,1), :, :)
 
 function(c::Cached)(x)
-  # @info "cached"
   y = c.m(first(x))
   (y, y, map(x->offset_view(x, offset(c.m)), Base.tail(x))...)
 end
@@ -193,8 +182,6 @@ end
 offset(c::Cached) = offset(c.m)
 
 offset(c::Uncached) = offset(c.m)
-
-offset(x) = 0
 
 #  function(c::Cached{Flux.Conv{a,b,c,d,e}} where {a,b,c,d,e})(x)
 #    @info "conv"
@@ -275,6 +262,8 @@ struct Wright2020Grouped{D, L1, L2}
   linear_mixer::L2
 end
 
+function offset(m::Wright2020Grouped); 2^length(m.dilated_layers) - 1; end
+
 function Wright2020Grouped(num_dilations, width, kernel_size, activation)
   dilated_layers = [ 
     AdditiveSkipConnection(
@@ -311,11 +300,6 @@ end
 
 Flux.@layer Wright2020Grouped
 
-# struct Wright2020Cached{M, MX}
-#   m::M
-#   mixer::MX
-# end
-
 function Wright2020Cached(num_dilations, dilation, width, kernel_size, activation)
   Flux.Chain(
     x -> (x,),
@@ -328,24 +312,6 @@ function Wright2020Cached(num_dilations, dilation, width, kernel_size, activatio
     x -> cat(x..., dims=2) ,
     Flux.Conv((1,), (num_dilations*width)=>1)
   )
-end
-
-#  function(m::Wright2020Cached)(x)
-#    out = m.m(x)
-#    s = size(out, 1)
-#    m.mixer(cat([l.layers.out[1][1][(end-s+1):end, :, :] for l in m.m[2:(end-1)]]..., out, dims=2))
-#    # x = m.m(x)
-#    # x
-#  end
-
-# offset(m::Wright2020Cached) = offset(m.m) + offset(m.mixer)
-
-# Flux.@layer Wright2020Cached 
-
-function offset(m::Wright2020Grouped); 2^length(m.dilated_layers) - 1; end
-
-struct Schmidt2025{Residual, Dilations}
-
 end
 
 function Schmidt2025Basic(num_dilations, num_blocks, channels, kernel_size, activation)
