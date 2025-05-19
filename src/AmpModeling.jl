@@ -151,15 +151,16 @@ end
 
 Flux.@layer Uncached
 
-function(c::Uncached)(x) 
-  (c.m(first(x)), map(x->offset_view(x, offset(c.m)), Base.tail(x))...)
-end
-
 offset_view(x, offset) = view(x, (1+offset):size(x,1), :, :)
 
 function(c::Cached)(x)
   y = c.m(first(x))
   (y, y, map(x->offset_view(x, offset(c.m)), Base.tail(x))...)
+end
+
+function(c::Uncached)(x) 
+  # (c.m(first(x)), Base.tail(x)...)
+  (c.m(first(x)), map(x->offset_view(x, offset(c.m)), Base.tail(x))...)
 end
 
 function CConv(size, channels, activation, dilation=1, groups=1)
@@ -169,9 +170,18 @@ end
 
 function CSkipConv(size, channels, activation, dilation=1, groups=1)
   c = Cached(Flux.Conv(size, channels, activation, dilation=dilation, groups=groups))
+  o = offset(c)
   Flux.SkipConnection(
     c, 
-    (mx, x) -> (first(mx) .+ first(x)[(1+offset(c)):end, :, :], Base.tail(mx)...)
+    (mx, x) -> (first(mx) .+ first(x)[(1+o):end, :, :], Base.tail(mx)...)
+  )
+end
+
+function USkip(m)
+  o = offset(m)
+  Flux.SkipConnection(
+    m, 
+    (mx, x) -> (first(mx) .+ first(x)[(1+o):end, :, :], Base.tail(mx)...)
   )
 end
 
@@ -300,19 +310,42 @@ end
 
 Flux.@layer Wright2020Grouped
 
-function Wright2020Cached(num_dilations, dilation, width, kernel_size, activation)
+function Wright2020Cached(dilations, width, groups, kernel_sizes, activations)
+  @assert length(dilations) == length(groups) == length(kernel_sizes) == length(activations)
+  depth = length(dilations)
+
   Flux.Chain(
     x -> (x,),
     UConv((1,), 1=>width),
     [
-      CSkipConv((kernel_size,), width=>width, activation, dilation^d)
-      for d in 0:(num_dilations-2)
+      # Flux.Chain(
+        CSkipConv((kernel_sizes[n],), width=>width, activations[n], dilations[n], groups[n])# ,
+        # UConv((1,), width=>width)
+      # )
+      for n in 1:(depth-1)
     ]...,
-    UConv((kernel_size,), width=>width, activation, dilation^(num_dilations-1)),
+    UConv((kernel_sizes[end],), width=>width, activations[end], dilations[end], groups[end]),
     x -> cat(x..., dims=2) ,
-    Flux.Conv((1,), (num_dilations*width)=>1)
+    Flux.Conv((1,), (depth*width)=>1)
   )
 end
+
+#  function Wright2020Cached(num_dilations, dilation, width, kernel_size, activation)
+#    Flux.Chain(
+#      x -> (x,),
+#      UConv((1,), 1=>width),
+#      [
+#        Flux.Chain(
+#          CSkipConv((kernel_size,), width=>width, activation, dilation^d),
+#          UConv((1,), width=>width)
+#        )
+#        for d in 0:(num_dilations-2)
+#      ]...,
+#      UConv((kernel_size,), width=>width, activation, dilation^(num_dilations-1)),
+#      x -> cat(x..., dims=2) ,
+#      Flux.Conv((1,), (num_dilations*width)=>1)
+#    )
+#  end
 
 function Schmidt2025Basic(num_dilations, num_blocks, channels, kernel_size, activation)
   inout_stages = Int(log2(channels))
@@ -328,17 +361,27 @@ function Schmidt2025Basic(num_dilations, num_blocks, channels, kernel_size, acti
   )
 end
 
-function Schmidt2025BasicResidual(num_dilations, dilation, num_blocks, num_convs, channels, group_channels, kernel_size, activation)
+function Schmidt2025BasicResidual(num_dilations, dilation, num_blocks, num_convs, channels, group_channels, kernel_size, factored, activation)
   inout_stages = Int(log2(channels))
 
   Flux.Chain(
     Flux.Conv((1,), 1=> channels),
     [
-      # AdditiveSkipConnection(
-      AveragingSkipConnection(
+      AdditiveSkipConnection(
+      # AveragingSkipConnection(
         Flux.Chain(
           [ 
-            Flux.Conv((kernel_size,), channels=>channels, activation, groups = div(channels, group_channels), dilation = dilation^n)
+            if factored
+              Flux.Chain(
+                # Flux.Conv((kernel_size,), channels=>channels, activation, groups = div(channels, 4), dilation = dilation^n),
+                Flux.Conv((kernel_size,), channels=>channels, activation, dilation = dilation^n, groups=1),
+                Flux.Conv((1,), channels=>channels, activation)
+              )
+            else
+              Flux.Chain(
+                Flux.Conv((kernel_size,), channels=>channels, activation, groups = div(channels, group_channels), dilation = dilation^n)
+              )
+            end
             for m in 1:num_convs
           ]
         )
