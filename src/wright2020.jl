@@ -2,17 +2,26 @@ struct Wright2020
     dilated_layers
     linear_layers
     linear_mixer
+    
+    function Wright2020(;channels=[1, 1], depths=[8], widths=[16], kernel_size=3, activation=Flux.leakyrelu)
+        @assert length(depths) == length(widths)
+        num_blocks = length(depths)
 
-    function Wright2020(num_dilations, width, kernel_size, activation)
+        
         dilated_layers = [ 
             Flux.SkipConnection(
-                Flux.Conv((kernel_size,), (if k == 0; 1; else; width; end)=>width, activation, dilation=2^k), 
+                Flux.Conv((kernel_size,), (if k == 0; 1; else; widths[b]; end)=>widths[b], activation, dilation=2^k), 
                 (mx, x) -> x[(1+(kernel_size-1)*2^k):end,:,:] .+mx
-            ) 
-            for k in 0:(num_dilations-1) 
+            )
+            for b in 1:num_blocks
+                for k in 0:(depths[b]-1) 
         ]
-        linear_layers = [ Flux.Conv((1,), width=>width) for k in 1:(num_dilations-1) ]
-        linear_mixer = Flux.Conv((1,), num_dilations*width=>1)
+        linear_layers = [
+            Flux.Conv((1,), widths[b]=>widths[b])
+            for b in 1:num_blocks
+                for k in 1:(depths[b]-1)
+        ]
+        linear_mixer = Flux.Conv((1,), sum(depths .* widths)=>1)
         new(dilated_layers, linear_layers, linear_mixer)
     end
 
