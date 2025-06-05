@@ -8,6 +8,13 @@ mean(xs) = sum(xs) / length(xs)
 
 mean(f, xs) = sum(f, xs) / length(xs)
 
+function esr_epoch(ys)
+    energy = mean(square, ys)
+    function(inp, out)
+        mse(inp, out) / energy
+    end
+end
+
 esr_batch(inp, out) = sum(square, inp .- out) / sum(square, out)
 
 esr_item(inp, out) = mean(sum(square, inp .- out, dims=1) ./ sum(square, out, dims=1))

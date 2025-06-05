@@ -17,11 +17,6 @@ offset(c::Flux.Chain) = sum(offset, c)
 
 offset(c::Flux.SkipConnection) = offset(c.layers)
 
-include("models.jl")
-include("utils.jl")
-
-# Pimping Flux.jl to make things easier
-
 num_inputs(l::Flux.Conv) = size(l.weight, 2) * l.groups
 
 num_outputs(l::Flux.Conv) = size(l.weight, 3)
@@ -29,6 +24,17 @@ num_outputs(l::Flux.Conv) = size(l.weight, 3)
 num_inputs(l::Flux.Chain) = num_inputs(l[1])
 
 num_outputs(l::Flux.Chain) = num_outputs(l[end])
+
+f <| x = f(x)
+
+applyeach(fs, xs) = fs .<| xs
+
+include("models.jl")
+include("filter.jl")
+include("synthetic.jl")
+include("utils.jl")
+
+# Pimping Flux.jl to make things easier
 
 function DilationBlock(dilation, channels, channels_per_group, kernel_size, activation)
   Flux.Chain(
