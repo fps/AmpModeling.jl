@@ -27,9 +27,10 @@ Layer(bottom_input_channels, inner_channels, kernel_size, dilation, activation) 
 function(m::Layer)(x, input, head)
     x_in = copy(x)
     x_d = m.dilated(x)
-    x_im = x_d + m.input_mixer(input[(end-size(x_d, 1)+1):end, :, :])
-    x_head = m.head_mixer(x_im)
+    # Todo: revert change and check if it works better
+    x_head = m.head_mixer(x_d)
     head = if isnothing(head); x_head; else; offsetadd(x_head, head); end
+    x_im = x_d + m.input_mixer(input[(end-size(x_d, 1)+1):end, :, :])
     x_im, head
 end
 
