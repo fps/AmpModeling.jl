@@ -6,6 +6,7 @@ import BenchmarkTools
 include("losses.jl")
 include("cache.jl")
 include("circshift.jl")
+include("utils.jl")
 include("activations.jl")
 include("skip_connections.jl")
 
@@ -39,7 +40,7 @@ include("models.jl")
 include("nam.jl")
 include("filter.jl")
 include("synthetic.jl")
-include("utils.jl")
+
 
 # Pimping Flux.jl to make things easier
 
