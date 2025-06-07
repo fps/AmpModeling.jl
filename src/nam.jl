@@ -86,8 +86,8 @@ end
 Standard(input_channels = 1, output_channels = 1) = Model(
     input_channels, output_channels,
     [
-        Block(1, 1, 16, 8, 2, 10, 3, Flux.tanh),
-        Block(1, 16, 8, 1, 2, 10, 3, Flux.tanh)
+        Block(input_channels, input_channels, 16, 8, 2, 10, 3, Flux.tanh),
+        Block(input_channels, 16, 8, 1, 2, 10, 3, Flux.tanh)
     ]
 )
 
