@@ -17,6 +17,8 @@ offset(c::Flux.Chain) = sum(offset, c)
 
 offset(c::Flux.SkipConnection) = offset(c.layers)
 
+export offset
+
 num_inputs(l::Flux.Conv) = size(l.weight, 2) * l.groups
 
 num_outputs(l::Flux.Conv) = size(l.weight, 3)
@@ -24,6 +26,10 @@ num_outputs(l::Flux.Conv) = size(l.weight, 3)
 num_inputs(l::Flux.Chain) = num_inputs(l[1])
 
 num_outputs(l::Flux.Chain) = num_outputs(l[end])
+
+export num_inputs
+
+export num_outputs
 
 f <| x = f(x)
 
@@ -45,4 +51,4 @@ function DilationBlock(dilation, channels, channels_per_group, kernel_size, acti
 end
 
 
-end # module
+end # AmpModeling
