@@ -15,7 +15,7 @@ function esr_epoch(ys)
     end
 end
 
-esr_batch(inp, out) = sum(square, inp .- out) / sum(square, out)
+esr_batch(inp, out) = mean(square, inp .- out) / mean(square, out)
 
 esr_item(inp, out) = mean(sum(square, inp .- out, dims=1) ./ sum(square, out, dims=1))
 

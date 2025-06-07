@@ -30,6 +30,7 @@ f <| x = f(x)
 applyeach(fs, xs) = fs .<| xs
 
 include("models.jl")
+include("nam.jl")
 include("filter.jl")
 include("synthetic.jl")
 include("utils.jl")

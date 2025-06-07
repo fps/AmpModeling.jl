@@ -63,3 +63,11 @@ end
 function normalize(input)
     input ./ maximum(abs.(input))
 end
+
+function apply_model_batched(m, input)
+    output = similar(input, size(input, 1) - offset(m), num_outputs(m), size(input, 3))
+    for n in 1:size(input, 3)
+        output[:,:,n:n] = m(input[:,:,n:n])
+    end
+    output
+end

@@ -1,15 +1,27 @@
 include("wright2020.jl")
 
 
-function Schmidt2025Basic(in_channels, num_dilations, dilation, num_blocks, channels, kernel_size, activation)
+function Dilated(channels, num_dilations, dilation, kernel_size, activation)
     Flux.Chain(
-        Flux.Conv((1,), in_channels=> channels),
+        [ Flux.Conv((kernel_size,), channels=>channels, activation, dilation = dilation^n) for n in 0:(num_dilations-1) ]...
+    )
+end
+
+function Schmidt2025Basic(in_channels, out_channels, num_dilations, dilation, num_blocks, channels, kernel_size, activation)
+    Flux.Chain(
+        Flux.Conv((1,), in_channels=>channels, activation),
         [
             Flux.Conv((kernel_size,), channels=>channels, activation, dilation = dilation^n)
             for n in repeat(0:(num_dilations-1), num_blocks)
                 ]...,
         # [ Flux.Conv((kernel_size,), 2^(n+1)=>2^n, activation) for n in (inout_stages-1):-1:0 ]...,
-        Flux.Conv((1,), channels=>1),
+        Flux.Conv((1,), channels=>out_channels),
+    )
+end
+
+function Schmidt2025Blocks(channels, blocks)
+    Flux.Chain(
+        blocks...
     )
 end
 
