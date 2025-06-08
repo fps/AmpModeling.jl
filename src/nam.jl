@@ -60,13 +60,15 @@ function (m::Block)(x, input, head)
     x, m.head_rechannel(head)
 end
 
-struct Model{B}
+struct Model{B, H}
     blocks::B
+    head_scale::H
 end
 
 Flux.@layer Model
 
 function(m::Model)(x)
+    # See: https://github.com/FluxML/Zygote.jl/issues/1261
     input = identity(x)
 
     head = nothing
@@ -75,14 +77,15 @@ function(m::Model)(x)
         x, head = block(x, input, head)
     end
 
-    2f-2 * head
+    head_scale * head
 end
 
 Standard(input_channels = 1, output_channels = 1) = Model(
     [
         Block(input_channels, input_channels, 16, 8, 2, 10, 3, Flux.tanh),
         Block(input_channels, 16, 8, 1, 2, 10, 3, Flux.tanh)
-    ]
+    ],
+    2f-2
 )
 
 end # Wavenet
