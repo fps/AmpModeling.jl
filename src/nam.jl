@@ -77,7 +77,7 @@ function(m::Model)(x)
         x, head = block(x, input, head)
     end
 
-    head_scale * head
+    m.head_scale * head
 end
 
 Standard(input_channels = 1, output_channels = 1) = Model(
