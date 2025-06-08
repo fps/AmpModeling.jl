@@ -6,11 +6,10 @@ using ...AmpModeling
 
 import Flux
 
-struct Layer{D, L, IM, HM}
+struct Layer{D, IM, L}
     dilated::D
-    linear::L
     input_mixer::IM
-    head_mixer::HM
+    linear::L
 end
 
 Flux.@layer Layer
@@ -19,19 +18,15 @@ offset(m::Layer) = offset(m.dilated)
 
 Layer(bottom_input_channels, inner_channels, kernel_size, dilation, activation) = Layer(
     Flux.Conv((kernel_size,), inner_channels=>inner_channels, activation, dilation=dilation),
-    Flux.Conv((1,), inner_channels=>inner_channels),
-    Flux.Conv((1,), bottom_input_channels=>inner_channels),
+    Flux.Conv((1,), bottom_input_channels=>inner_channels, bias=false),
     Flux.Conv((1,), inner_channels=>inner_channels)
 )
 
-function(m::Layer)(x, input, head)
-    x_in = copy(x)
+function(m::Layer)(x, input)
     x_d = m.dilated(x)
-    # Todo: revert change and check if it works better
-    x_head = m.head_mixer(x_d)
-    head = if isnothing(head); x_head; else; offsetadd(x_head, head); end
-    x_im = x_d + m.input_mixer(input[(end-size(x_d, 1)+1):end, :, :])
-    x_im, head
+    x_im = x_d + m.input_mixer(valid(input, x_d))
+    x_l = m.linear(x_im)
+    offsetadd(x_l, x), x_im
 end
 
 struct Block{IR, L, HR}
@@ -54,26 +49,25 @@ function (m::Block)(x, input, head)
     x = m.input_rechannel(x)
 
     for n in 1:length(m.layers)
-        x, head = m.layers[n](x, input, head)
+        x, layer_head = m.layers[n](x, input)
+        if isnothing(head)
+            head = layer_head
+        else
+            head = valid(head, layer_head) + layer_head
+        end
     end
     
     x, m.head_rechannel(head)
 end
 
-struct Model{B, OM}
+struct Model{B}
     blocks::B
-    output_mixer::OM
 end
 
 Flux.@layer Model
 
-Model(input_channels, output_channels, blocks) = Model(
-    blocks,
-    Flux.Conv((1,), sum(x->num_outputs(x.layers[1].head_mixer), blocks)=>output_channels)
-)
-
 function(m::Model)(x)
-    input = copy(x)
+    input = identity(x)
 
     head = nothing
     
@@ -85,7 +79,6 @@ function(m::Model)(x)
 end
 
 Standard(input_channels = 1, output_channels = 1) = Model(
-    input_channels, output_channels,
     [
         Block(input_channels, input_channels, 16, 8, 2, 10, 3, Flux.tanh),
         Block(input_channels, 16, 8, 1, 2, 10, 3, Flux.tanh)
