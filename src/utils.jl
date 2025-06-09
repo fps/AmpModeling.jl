@@ -1,5 +1,4 @@
-import WAV
-import Statistics
+import WAV, Statistics, Flux
 
 function wavload(filename, T=Float32)
     wav, fs = WAV.wavread(filename)
@@ -91,3 +90,9 @@ function valid(x, s)
 end
 
 export valid
+
+check_backward(m, input) = Flux.withgradient(m) do m; sum(m(input).^2); end
+
+check_backward(m, input, output) = Flux.withgradient(m) do m; sum((m(input) - valid(output, input)).^2); end
+
+
