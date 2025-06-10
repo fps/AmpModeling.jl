@@ -3,14 +3,7 @@ module AmpModeling
 import Flux
 import BenchmarkTools
 
-include("losses.jl")
-include("cache.jl")
-include("circshift.jl")
-include("utils.jl")
-include("activations.jl")
-include("skip_connections.jl")
-
-offset(x) = 0
+# offset(x) = 0
 
 offset(c::Flux.Conv) = (size(c.weight, 1) - 1) * c.dilation[1]
 
@@ -22,22 +15,30 @@ export offset
 
 num_inputs(l::Flux.Conv) = size(l.weight, 2) * l.groups
 
-num_outputs(l::Flux.Conv) = size(l.weight, 3)
-
 num_inputs(l::Flux.Chain) = num_inputs(l[1])
-
-num_outputs(l::Flux.Chain) = num_outputs(l[end])
 
 export num_inputs
 
+num_outputs(l::Flux.Conv) = size(l.weight, 3)
+
+num_outputs(l::Flux.Chain) = num_outputs(l[end])
+
 export num_outputs
+
+include("losses.jl")
+include("cache.jl")
+include("circshift.jl")
+include("utils.jl")
+include("activations.jl")
+include("skip_connections.jl")
 
 f <| x = f(x)
 
 applyeach(fs, xs) = fs .<| xs
 
 include("models.jl")
-include("nam.jl")
+include("models/nam.jl")
+include("models/contracting.jl")
 include("filter.jl")
 include("synthetic.jl")
 
