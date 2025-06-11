@@ -39,6 +39,7 @@ applyeach(fs, xs) = fs .<| xs
 include("models.jl")
 include("models/nam.jl")
 include("models/contracting.jl")
+include("models/intermediate_supervision.jl")
 include("filter.jl")
 include("synthetic.jl")
 

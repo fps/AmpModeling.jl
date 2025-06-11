@@ -67,14 +67,16 @@ function (m::Block)(x, input, head)
 
     for n in 1:length(m.layers)
         x, layer_head = m.layers[n](x, input)
-        if isnothing(head)
-            head = layer_head
-        else
-            head = valid(head, layer_head) + layer_head
+        if (length(m.layers) - n) % 4 == 0
+            if isnothing(head)
+                head = layer_head
+            else
+                head = valid(head, layer_head) + layer_head
+            end
         end
     end
     
-    x, m.head_rechannel(head)
+    x, m.head_rechannel(valid(head, x))
 end
 
 struct Model{B, H}
