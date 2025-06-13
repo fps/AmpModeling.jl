@@ -1,4 +1,4 @@
-import WAV, Statistics, Flux
+import WAV, Statistics, Flux, JSON
 
 function wavload(filename, T=Float32)
     wav, fs = WAV.wavread(filename)
@@ -95,4 +95,57 @@ check_backward(m, input) = Flux.withgradient(m) do m; sum(m(input).^2); end
 
 check_backward(m, input, output) = Flux.withgradient(m) do m; sum((m(input) - valid(output, input)).^2); end
 
+function dict(activation)
+    if activation == identity
+        return ""
+    end
+    
+    if activation == Flux.tanh
+        return "tanh"
+    end
 
+    if activation == Flux.relu
+        return "relu"
+    end
+
+    throw("Unhandled activation type")
+end
+
+function dict(l::Flux.Conv)
+    @assert length(size(l.weight)) == 3
+    d = Dict()
+
+    d["type"] = "conv1d"
+    d["dilation"] = l.dilation
+    d["groups"] = l.groups
+    d["stride"] = l.stride
+    d["activation"] = dict(l.σ)
+    d["kernel_size"] = [size(l.weight, 1)]
+    d["weights"] = [ permutedims(l.weight, (3, 2, 1)), l.bias ]
+    d["shape"] = [ nothing, nothing, size(l.weight, 3) ]
+
+    d
+end
+
+function dict(c::Flux.Chain)
+    d = Dict()
+
+    d["layers"] = [ dict(l) for l in c ]
+    d["in_shape"] = [ nothing, nothing, num_inputs(c) ]
+
+    d
+end
+
+function cpp(activation, channels)
+    if activation == Flux.tanh
+        return "RTNeural::TanhActivationT<float, $(channels)>"
+    end
+end
+
+function cpp(l::Flux.Conv)
+    "  RTNeural::Conv1DT<float, $(num_inputs(l)), $(num_outputs(l)), $(size(l.weight, 1)), $(l.dilation[1]), $(l.groups)>,\n" * if l.σ == identity; ""; else; "  $(cpp(l.σ, num_outputs(l))),\n"; end
+end
+
+function cpp(c::Flux.Chain)
+    "RTNeural::ModelT<float, $(num_inputs(c)), $(num_outputs(c)), \n$(reduce(*, (cpp(l) for l in c)))>;\n"
+end

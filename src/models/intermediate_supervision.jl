@@ -28,7 +28,7 @@ end
 
 function TestModel(num_inputs)
     Flux.Chain(
-        Flux.Conv((3,), num_inputs=>16),
+        Flux.Conv((3,), num_inputs=>16, Flux.tanh),
         [Flux.Conv((3,), 16=>16, Flux.tanh, dilation=2^n) for n in 0:9]...,
         Flux.Conv((1,), 16=>8),
         [Flux.Conv((3,), 8=>8, Flux.tanh, dilation=2^n) for n in 0:9]...,
