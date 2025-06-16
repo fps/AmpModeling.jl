@@ -143,9 +143,13 @@ function cpp(activation, channels)
 end
 
 function cpp(l::Flux.Conv)
-    "  RTNeural::Conv1DT<float, $(num_inputs(l)), $(num_outputs(l)), $(size(l.weight, 1)), $(l.dilation[1]), $(l.groups)>" * if l.σ == identity; "\n"; else; ",\n  $(cpp(l.σ, num_outputs(l)))\n"; end
+    "RTNeural::Conv1DT<float, $(num_inputs(l)), $(num_outputs(l)), $(size(l.weight, 1)), $(l.dilation[1]), $(l.groups)>" * if l.σ == identity; ""; else; ",\n  $(cpp(l.σ, num_outputs(l)))"; end
 end
 
 function cpp(c::Flux.Chain)
-    "RTNeural::ModelT<float, $(num_inputs(c)), $(num_outputs(c)), \n$(reduce((x,y) -> x * "," * y, (cpp(l) for l in c)))>;\n"
+    "RTNeural::ModelT<float, $(num_inputs(c)), $(num_outputs(c)),\n  $(reduce((x,y) -> x * ",\n  " * y, (cpp(l) for l in c)))\n>"
+end
+
+function cpp(c::Flux.Chain, name)
+    cpp(c) * " " * name * ";\n"
 end
