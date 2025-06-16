@@ -141,6 +141,33 @@ TestModel5(cin, cap) = c(
     cc(16, 1)
 )
 
+TestModel6(cin, cap) = c(
+    cc(cin, 4),
+    cca(cap, 4, 6, 0),
+    cca(cap, 6, 8, 1),
+    cca(cap, 8, 10, 2),
+    cca(cap, 10, 12, 3),
+    cca(cap, 12, 16, 4),
+    cca(cap, 16, 16, 5),
+    cca(cap, 16, 16, 6),
+    cca(cap, 16, 16, 7),
+    cca(cap, 16, 16, 8),
+    cca(cap, 16, 16, 9),
+    cca(cap, 16, 16, 10),
+    cca(cap, 16, 16, 10),
+    cca(cap, 16, 16, 9),
+    cca(cap, 16, 16, 8),
+    cca(cap, 16, 16, 7),
+    cca(cap, 16, 16, 6),
+    cca(cap, 16, 14, 5),
+    cca(cap, 14, 12, 4),
+    cca(cap, 12, 10, 3),
+    cca(cap, 10, 8, 2),
+    cca(cap, 8, 6, 1),    
+    cca(cap, 6, 4, 0),
+    cc(4, 1)
+)
+
 function loss(f, weights)
     function(predictions, target)
         sum(x -> f(valid(x[1], target), target) * x[2], zip(predictions, weights))

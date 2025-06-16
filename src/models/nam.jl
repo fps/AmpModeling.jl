@@ -50,16 +50,18 @@ struct Block{IR, L, HR}
     input_rechannel::IR
     layers::L
     head_rechannel::HR
+    readout_nth
 end
 
 Flux.@layer Block
 
 offset(m::Block) = sum(offset, m.dilated)
 
-Block(bottom_input_channels, input_channels, inner_channels, head_channels, dilation_base, num_dilations, kernel_size, activation, input_mixer, linear_layer, residual) = Block(
+Block(bottom_input_channels, input_channels, inner_channels, head_channels, dilation_base, num_dilations, kernel_size, activation, input_mixer, linear_layer, residual, readout_nth) = Block(
     Flux.Conv((1,), input_channels => inner_channels, bias=false),
     [ Layer(bottom_input_channels, inner_channels, kernel_size, dilation_base^(n-1), activation, input_mixer, linear_layer, residual) for n in 1:num_dilations ],
-    Flux.Conv((1,), inner_channels => head_channels, bias=false)
+    Flux.Conv((1,), inner_channels => head_channels, bias=false),
+    readout_nth
 )
 
 function (m::Block)(x, input, head)
@@ -67,7 +69,7 @@ function (m::Block)(x, input, head)
 
     for n in 1:length(m.layers)
         x, layer_head = m.layers[n](x, input)
-        if (length(m.layers) - n) % 4 == 0
+        if (length(m.layers) - n) % m.readout_nth == 0
             if isnothing(head)
                 head = layer_head
             else
@@ -99,10 +101,10 @@ function(m::Model)(x)
     m.head_scale * head
 end
 
-Standard(input_channels = 1, output_channels = 1, inner_channels1 = 16, inner_channels2 = 8, input_mixer = true, linear_layer = true, residual = true) = Model(
+Standard(input_channels = 1, output_channels = 1, inner_channels1 = 16, inner_channels2 = 8, input_mixer = true, linear_layer = true, residual = true, readout_nth = 1) = Model(
     [
-        Block(input_channels, input_channels, inner_channels1, inner_channels2, 2, 10, 3, Flux.tanh, input_mixer, linear_layer, residual),
-        Block(input_channels, inner_channels1, inner_channels2, output_channels, 2, 10, 3, Flux.tanh, input_mixer, linear_layer, residual)
+        Block(input_channels, input_channels, inner_channels1, inner_channels2, 2, 10, 3, Flux.tanh, input_mixer, linear_layer, residual, readout_nth),
+        Block(input_channels, inner_channels1, inner_channels2, output_channels, 2, 10, 3, Flux.tanh, input_mixer, linear_layer, residual, readout_nth)
     ],
     2f-2
 )
