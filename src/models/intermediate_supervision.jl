@@ -30,7 +30,7 @@ function TestModel(num_inputs)
     Flux.Chain(
         Flux.Conv((1,), num_inputs=>16),
         [Flux.Conv((3,), 16=>16, Flux.tanh, dilation=2^n) for n in 0:9]...,
-        Flux.Conv((1,), 16=>8),
+        Flux.Conv((1,), 16=>8, Flux.tanh),
         [Flux.Conv((3,), 8=>8, Flux.tanh, dilation=2^n) for n in 0:9]...,
         Flux.Conv((1,), 8=>1)
     )
@@ -83,7 +83,7 @@ end
 
 dc(k, c1, c2, d) = Flux.Conv((k,), c1=>c2, Flux.tanh, dilation=2^d)
 
-cc(c1, c2) = dc(1, c1, c2, 0)
+cc(c1, c2) = Flux.Conv((1,), c1 => c2)
 
 c = Flux.Chain
 
@@ -168,11 +168,58 @@ TestModel6(cin, cap) = c(
     cc(4, 1)
 )
 
-function loss(f, weights)
+TestModel7(cin) = c(
+    dc(5, cin, max(cin, 2), 0),
+    dc(5, max(cin, 2), max(cin, 4), 1),
+    dc(7, max(cin, 4), max(cin, 6), 2),
+    dc(9, max(cin, 6), max(cin, 8), 3),
+    dc(7, max(cin, 8), max(cin, 10), 4),
+    dc(5, max(cin, 10), max(cin, 12), 5),
+    dc(5, max(cin, 12), max(cin, 14), 6),
+    dc(5, max(cin, 14), max(cin, 16), 7),
+    dc(5, max(cin, 16), max(cin, 18), 8),
+    dc(5, max(cin, 18), max(cin, 20), 9),
+    dc(5, max(cin, 20), max(cin, 20), 0),
+    dc(5, max(cin, 20), max(cin, 18), 1),
+    dc(5, max(cin, 18), max(cin, 16), 2),
+    dc(5, max(cin, 16), max(cin, 14), 3),
+    dc(5, max(cin, 14), max(cin, 12), 4),
+    dc(5, max(cin, 12), max(cin, 10), 5),
+    dc(5, max(cin, 10), max(cin, 8), 6),
+    dc(5, max(cin, 8), max(cin, 6), 7),
+    dc(5, max(cin, 6), max(cin, 4), 8),
+    dc(5, max(cin, 4), max(cin, 2), 9),
+    cc(max(cin, 2), 1),
+)
+
+TestModel8(cin) = c(
+    cc(cin, 8),
+    cat([ dblock(8, 9) for n in 1:6 ]..., dims = 1)...,
+    cc(8, 1)
+)
+
+TestModel9(cin) = c(
+    cc(cin, 32),
+    [ Flux.Conv((3,), 32=>32, Flux.tanh, dilation=2^n, groups=4) for n in 0:9]...,
+    cc(32, 16),
+    [ Flux.Conv((3,), 16=>16, Flux.tanh, dilation=2^n, groups=4) for n in 0:9]...,
+    cc(16, 1)
+)
+    
+function loss2(f, weights)
     function(predictions, target)
         sum(x -> f(valid(x[1], target), target) * x[2], zip(predictions, weights))
     end
 end
+
+function loss(f, weights, predictions, target)
+    l = 0
+    for n in 1:length(predictions)
+        l += weights[n] * f(valid(predictions[n], target), target)
+    end
+    l
+end
+
 
 end # IntermediateSupervision
 

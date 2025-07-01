@@ -36,7 +36,7 @@ f <| x = f(x)
 
 applyeach(fs, xs) = fs .<| xs
 
-include("models.jl")
+include("models/schmidt.jl")
 include("models/nam.jl")
 include("models/contracting.jl")
 include("models/intermediate_supervision.jl")

@@ -136,20 +136,20 @@ function dict(c::Flux.Chain)
     d
 end
 
-function cpp(activation, channels)
+function rtneural(activation, channels)
     if activation == Flux.tanh
         return "RTNeural::TanhActivationT<float, $(channels)>"
     end
 end
 
-function cpp(l::Flux.Conv)
-    "RTNeural::Conv1DT<float, $(num_inputs(l)), $(num_outputs(l)), $(size(l.weight, 1)), $(l.dilation[1]), $(l.groups)>" * if l.σ == identity; ""; else; ",\n  $(cpp(l.σ, num_outputs(l)))"; end
+function rtneural(l::Flux.Conv)
+    "RTNeural::Conv1DT<float, $(num_inputs(l)), $(num_outputs(l)), $(size(l.weight, 1)), $(l.dilation[1]), $(l.groups)>" * if l.σ == identity; ""; else; ",\n  $(rtneural(l.σ, num_outputs(l)))"; end
 end
 
-function cpp(c::Flux.Chain)
-    "RTNeural::ModelT<float, $(num_inputs(c)), $(num_outputs(c)),\n  $(reduce((x,y) -> x * ",\n  " * y, (cpp(l) for l in c)))\n>"
+function rtneural(c::Flux.Chain)
+    "RTNeural::ModelT<float, $(num_inputs(c)), $(num_outputs(c)),\n  $(reduce((x,y) -> x * ",\n  " * y, (rtneural(l) for l in c)))\n>"
 end
 
-function cpp(c::Flux.Chain, name)
-    cpp(c) * " " * name * ";\n"
+function rtneural(prefix, c::Flux.Chain, suffix)
+    prefix * " " * rtneural(c) * " " * suffix
 end
