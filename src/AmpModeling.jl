@@ -43,15 +43,11 @@ include("models/intermediate_supervision.jl")
 include("filter.jl")
 include("synthetic.jl")
 
-
-# Pimping Flux.jl to make things easier
-
 function DilationBlock(dilation, channels, channels_per_group, kernel_size, activation)
   Flux.Chain(
     Flux.Conv((kernel_size,), channels=>channels, activation, groups = div(channels,channels_per_group), dilation = 2^n),
     Flux.Conv((1,), channels=>channels, activation),
   ) 
 end
-
 
 end # AmpModeling
