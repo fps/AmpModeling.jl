@@ -1,5 +1,4 @@
 import Flux.Zygote
-import CUDA
 
 function leakyhardtanh(x)
   if x < -1
