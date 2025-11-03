@@ -1,5 +1,3 @@
-include("filter.jl")
-
 import DSP
 
 simple_amp(f1, f2, g1, g2, g3) = Flux.Chain(
